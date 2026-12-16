@@ -1,0 +1,152 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>CPU 스케줄링 학습</title>
+<style>
+* { box-sizing: border-box; }
+body {
+    margin: 0;
+    background: #0f172a;
+    color: #e2e8f0;
+    font-family: sans-serif;
+    line-height: 1.7;
+}
+header {
+    text-align: center;
+    padding: 40px 20px;
+    background: #1e293b;
+    border-bottom: 2px solid #38bdf8;
+}
+h1, h2 { color: #38bdf8; }
+main { max-width: 850px; margin: auto; padding: 20px; }
+section {
+    background: #1e293b;
+    padding: 25px;
+    margin-bottom: 20px;
+    border-radius: 12px;
+}
+input, select, button {
+    padding: 12px;
+    margin: 5px 0;
+    border: 1px solid #475569;
+    border-radius: 6px;
+    background: #0f172a;
+    color: white;
+}
+input, select { width: 100%; }
+button {
+    width: 100%;
+    background: #0284c7;
+    cursor: pointer;
+    font-weight: bold;
+}
+button:hover { background: #0369a1; }
+#chart {
+    display: flex;
+    margin-top: 20px;
+    overflow-x: auto;
+}
+.block {
+    min-width: 40px;
+    padding: 12px 5px;
+    text-align: center;
+    border: 1px solid #0f172a;
+    border-radius: 4px;
+    color: white;
+}
+#result { margin-top: 20px; }
+footer {
+    text-align: center;
+    padding: 25px;
+    color: #94a3b8;
+    background: #1e293b;
+    font-size: 14px;
+}
+</style>
+</head>
+<body>
+<header>
+    <h1>💻 CPU 스케줄링</h1>
+    <p>운영체제는 어떤 프로세스를 먼저 실행할까?</p>
+</header>
+<main>
+<section>
+    <h2>📚 핵심 원리</h2>
+    <p>
+        CPU 스케줄링은 준비 상태의 프로세스 중 실행할 대상을 결정하는 과정이다.<br>
+        CPU 이용률을 높이고 프로세스의 대기 시간과 반환 시간을 줄이는 것이 목적이다.<br>
+        비선점형은 실행 중인 프로세스의 CPU를 강제로 빼앗지 않는다.<br>
+        선점형은 실행 중에도 다른 프로세스에 CPU를 할당할 수 있다.
+    </p>
+</section>
+<section>
+    <h2>🧠 스케줄링 알고리즘</h2>
+    <p><b>FCFS:</b> 먼저 도착한 프로세스부터 실행한다.</p>
+    <p><b>SJF:</b> 실행 시간이 짧은 프로세스부터 실행한다.</p>
+    <p><b>Round Robin:</b> 일정한 시간만큼 번갈아 실행한다.</p>
+</section>
+<section>
+    <h2>⚙️ 스케줄링 시뮬레이터</h2>
+    <label>프로세스 실행 시간 (쉼표로 구분)</label>
+    <input id="burst" value="5,3,8,2">
+    <label>스케줄링 알고리즘</label>
+    <select id="algorithm">
+        <option value="FCFS">FCFS (선입선출)</option>
+        <option value="SJF">SJF (최단 작업 우선)</option>
+        <option value="RR">Round Robin (라운드 로빈)</option>
+    </select>
+    <label>시간 할당량 (Round Robin 전용)</label>
+    <input id="quantum" type="number" value="2" min="1">
+    <button onclick="simulate()">▶ 시뮬레이션 실행</button>
+    <div id="chart"></div>
+    <div id="result"></div>
+</section>
+</main>
+<footer>
+    작성자: 10606<br>
+    서버 IP: [여기에 IP 입력]<br>
+    배포 환경: Ubuntu + Nginx
+</footer>
+<script>
+function simulate() {
+    const times = document.getElementById("burst").value.split(",").map(Number);
+    const algo = document.getElementById("algorithm").value;
+    const q = Number(document.getElementById("quantum").value);
+    if (times.some(t => !Number.isInteger(t) || t <= 0 || t > 1000)
+        || times.length > 20 || (algo === "RR" && (!Number.isInteger(q) || q <= 0))) {
+        alert("실행 시간과 시간 할당량을 올바르게 입력하세요.");
+        return;
+    }
+    let jobs = times.map((t, i) => ({id:i, burst:t, left:t, end:0}));
+    let time = 0, chart = "";
+    const colors = ["#2563eb","#059669","#9333ea","#d97706","#dc2626"];
+    if (algo === "SJF") jobs.sort((a,b) => a.burst - b.burst);
+    function run(p, duration) {
+        chart += `<div class="block" style="flex:${duration};background:${colors[p.id%5]}">
+            P${p.id+1}<br>${time}~${time+duration}</div>`;
+        time += duration;
+        p.left -= duration;
+        if (p.left === 0) p.end = time;
+    }
+    if (algo === "RR") {
+        while (jobs.some(p => p.left > 0)) {
+            for (const p of jobs)
+                if (p.left > 0) run(p, Math.min(q,p.left));
+        }
+    } else {
+        jobs.forEach(p => run(p,p.burst));
+    }
+    const wait = jobs.reduce((s,p) => s+p.end-p.burst,0)/jobs.length;
+    const turn = jobs.reduce((s,p) => s+p.end,0)/jobs.length;
+    document.getElementById("chart").innerHTML = chart;
+    document.getElementById("result").innerHTML =
+        `평균 대기 시간: ${wait.toFixed(2)}<br>
+         평균 반환 시간: ${turn.toFixed(2)}<br>
+         총 실행 시간: ${time}`;
+}
+simulate();
+</script>
+</body>
+</html>
